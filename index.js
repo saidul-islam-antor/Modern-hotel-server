@@ -1,10 +1,12 @@
+
+require('dotenv').config()
 const express = require('express')
 const cors =require('cors')
 const app = express()
 const port = process.env.PORT || 3000;
 
 const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
-require('dotenv').config()
+
 
 // middleware
 app.use(cors());
@@ -51,18 +53,113 @@ app.get('/rooms/:id',async(req,res)=>{
 
 // booking application
 
+app.get('/bookings',async(req,res)=>{
+  const email=req.query.email;
+  
+  const query ={
+    userEmail:email
+  }
+  const result = await bookingCollection.find(query).toArray()
+  res.send(result)
+})
+
+
 app.post('/booking',async(req,res)=>{
   const booking=req.body;
   
    if (!booking?.roomId || !booking?.userEmail || !booking?.date) {
         return res.status(400).json({ message: "Missing booking data" });
       }
+try{
+  const room =await roomsCollection.findOne({
+    _id:new ObjectId(booking.roomId)
+  })
+
+if(!room){
+  return res.status(404).json({
+    message:"Room not found"
+  })
+}
+if(room.status === "unavailable"){
+  return res.status(404).json({
+    message:"Room already booked"
+  })
+}
+
+
+      
   const result=await bookingCollection.insertOne(booking)
-   res.status(201).json({
+   
+
+      await roomsCollection.updateOne(
+        {_id: new ObjectId(booking.roomId)},
+        {$set:{status:"unavailable"}}
+      )
+      res.status(201).json({
         message: "Booking successful",
         bookingId: result.insertedId,
       });
+
+      }catch (error) {
+    console.error("Booking Error:", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
+      
 })
+
+
+
+
+app.get('/bookings/:id',async(req,res)=>{
+  const id =req.params.id;
+  const query ={_id: new ObjectId(id)}
+  const result = await bookingCollection.findOne(query);
+  res.send(result)
+})
+
+app.patch('/bookings/:id', async (req, res) => {
+  const { id } = req.params;
+  const date = req.body.date;
+
+  console.log("Updating booking ID:", id);
+  console.log("New date:", date);
+
+  try {
+    const result = await bookingCollection.updateOne(
+      { _id: new ObjectId(id) },
+      { $set: { date: date } }
+    );
+
+    if (result.modifiedCount > 0) {
+      res.json({ message: 'Booking date updated successfully' });
+    } else {
+      res.status(400).json({ message: 'Failed to update booking' });
+    }
+  } catch (error) {
+    console.error("Error in PATCH /bookings/:id:", error);
+    res.status(500).json({ message: 'Internal server error' });
+  }
+})
+// app.patch('/bookings/:id',async(req,res=>{
+// const {id}=req.params;
+// const {data} =req.body;
+// const query ={_id: new ObjectId(id)}
+// const updateData={
+//   $set:date
+// }
+//  const result = await bookingCollection(query,updateData)
+//  res.send(result)
+// }))
+
+app.delete('/bookings/:id',async(req,res)=>{
+  const id =req.params.id;
+  const query ={_id: new ObjectId(id)}
+  const result = await bookingCollection.deleteOne(query);
+  res.send(result)
+})
+
+
+
 
 
     // Send a ping to confirm a successful connection
